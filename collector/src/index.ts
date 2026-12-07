@@ -1202,7 +1202,7 @@ function onAprs(p: AprsPacket, ts: number, line: string) {
     const d = describeAprs(st);
     publishFeed({ ts, family: 'ham', kind: 'APRS', title: d.title, meta: '144.390', body: d.body, lat: st.lat, lon: st.lon, ref: `aprs:${st.call}` });
     if (wx) aprsWeatherPosted.set(st.call, ts);
-  } else if (wx && ts - (aprsWeatherPosted.get(st.call) ?? 0) > 3 * 3600_000) {
+  } else if (wx && weatherLine(wx) && ts - (aprsWeatherPosted.get(st.call) ?? 0) > 3 * 3600_000) {
     aprsWeatherPosted.set(st.call, ts);
     publishFeed({ ts, family: 'ham', kind: 'APRS weather', title: `${st.call} weather`, meta: '144.390', body: `${weatherLine(wx)}.`, lat: st.lat, lon: st.lon, ref: `aprs:${st.call}` });
   }

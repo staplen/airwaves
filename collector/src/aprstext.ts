@@ -75,5 +75,5 @@ export function describeAprs(st: AprsStation): { title: string; body: string } {
   const note = readableComment(st.comment);
   if (note) parts.push(`says “${note}”`);
   if (st.via) parts.push(`heard through relay ${st.via}`);
-  return { title: st.call, body: `${parts.join(' · ')}.` };
+  return { title: st.call, body: `${parts.filter(Boolean).join(' · ')}.` };
 }

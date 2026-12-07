@@ -8,7 +8,7 @@ import type { Aircraft, AisFixed, AprsStation, Balloon, FeedItem, Home, Overlays
 import { apiUrl, isStatic } from '../api.ts';
 import { ago } from '../live.ts';
 import { sitesFC } from '../sites.ts';
-import { timeRange } from './When.tsx';
+import { stamp, timeRange } from './When.tsx';
 import { onMapFilter, onMapFocus, positionsChanged, setLocator, type Focus } from '../mapEvents.ts';
 import { SITES } from '../../../shared/sites.ts';
 import { AGE_OPACITY, TRAIL_COLOR, tracksFC } from '../trails.ts';
@@ -419,7 +419,8 @@ function ghostPlaneImage(): ImageData {
   return g.getImageData(0, 0, s, s);
 }
 
-const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** "7:02 PM" today, "yesterday 7:02 PM" or "Tue 7:02 PM" before that (these read mid-sentence: "last heard …"). */
+const fmtTime = (ms: number) => stamp(ms).replace(/^Yesterday/, 'yesterday');
 const fmtFt = (ft: number) => (ft >= 18000 ? `FL${Math.round(ft / 100)}` : `${Math.round(ft / 100) * 100} ft`);
 
 function card(lines: [string, string?][]): HTMLElement {

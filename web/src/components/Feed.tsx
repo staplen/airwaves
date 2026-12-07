@@ -1,5 +1,5 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { When } from './When.tsx';
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { When, dayLabel, stamp } from './When.tsx';
 import type { Family, FeedItem } from '../../../shared/types.ts';
 import { FAMILY_COLOR, FAMILY_LABEL } from '../bands.ts';
 import { BundleCard, bundleRows, kindLabel } from './Bundle.tsx';
@@ -8,8 +8,18 @@ import { onShowOnly } from '../feedFilter.ts';
 import { setMapFilter } from '../mapEvents.ts';
 import { LocateButton, focusOf } from './Locate.tsx';
 
+/** A stretch this long with nothing in the feed means the receiver was down (each loop brings radio and weather clips). */
+const SILENCE_MS = 3 * 3600_000;
+const sinceText = (ts: number) => (dayLabel(ts) ? stamp(ts) : `today ${stamp(ts)}`);
+const forText = (ms: number) => {
+  const h = ms / 3600_000;
+  return h < 48 ? `${Math.round(h)} hours` : `${Math.round(h / 24)} days`;
+};
+
 const PLACEHOLDER = /^(Transcript coming soon|Latest 60-second clip)/;
-const CLIP_RETENTION_MS = 24 * 3600_000; // matches the collector's audio purge
+const CLIP_RETENTION_MS = 24 * 3600_000; // matches the collector's audio and album-art purge
+/** A body with no letters or digits in it (an APRS weather report with no readings came out as "."). */
+const EMPTY_BODY = /^[^\p{L}\p{N}]*$/u;
 
 // Filterable types: each family splits into types by feed item kind, plus a per-family
 // catch-all for kinds we don't know yet. Everything is shown until a viewer unticks types.
@@ -213,13 +223,30 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
   };
 
   const filtered = offTypes.length > 0 || words.length > 0;
+  // Long silences, keyed by the row they come before (the first one older than the silence). Only with nothing
+  // filtered out: one family on its own has quiet hours that say nothing about the receiver.
+  const silences = useMemo(() => {
+    const out = new Map<number, { from: number; to: number }>();
+    if (filtered) return out;
+    let r = 0;
+    for (let k = 0; k + 1 < shown.length; k++) {
+      const to = shown[k].ts;
+      const from = shown[k + 1].ts;
+      if (to - from < SILENCE_MS) continue;
+      while (r < rows.length && rows[r].items[0].ts > from) r++;
+      out.set(r, { from, to });
+    }
+    return out;
+  }, [filtered, shown, rows]);
   const onNames = onTypes.map((t) => t.label);
   const menuOpen = open && !typesOpen && opts.length > 0;
 
-  const card = (i: FeedItem, key: string) => (
+  const card = (i: FeedItem, key: string) => {
+    const kept = Date.now() - i.ts < CLIP_RETENTION_MS; // its audio and album art are still on the receiver
+    return (
       <article key={key} className="card catch">
         <div className="bar" style={{ background: FAMILY_COLOR[i.family] }} />
-        {i.image && !i.clip && <img className="catch-art" src={i.image} alt="" loading="lazy" width={56} height={56} />}
+        {i.image && !i.clip && kept && <img className="catch-art" src={i.image} alt="" loading="lazy" width={56} height={56} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="catch-head">
             <span className="catch-kind" style={{ color: FAMILY_COLOR[i.family] }}>{highlight(kindLabel(i.kind), words)}</span>
@@ -227,7 +254,7 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
             <span className="mono muted" style={{ fontSize: 11, marginLeft: 'auto' }}>{highlight(metaText(i), words)}{metaText(i) ? ' · ' : ''}<When ts={i.ts} sec={secOf(i)} /></span>
             {focusOf(i) && <LocateButton targets={[focusOf(i)!]} label={`Show ${i.title} on the map`} />}
           </div>
-          {i.body && !PLACEHOLDER.test(i.body) && (
+          {i.body && !PLACEHOLDER.test(i.body) && !EMPTY_BODY.test(i.body) && (
             <div className={i.mono ? 'catch-body mono' : 'catch-body'} style={i.tag === 'Station message' ? { color: 'var(--muted)' } : undefined}>
               {i.tag && <span className="catch-tag">{i.tag}</span>}
               {highlight(i.body, words)}
@@ -239,16 +266,17 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
               <code>{i.raw}</code>
             </details>
           )}
-          {i.clip && Date.now() - i.ts < CLIP_RETENTION_MS && (
+          {i.clip && kept && (
             <div className="clip-row">
               {i.image && <img className="clip-art" src={i.image} alt="" loading="lazy" width={52} height={52} />}
               <ClipPlayer src={i.clip} color={FAMILY_COLOR[i.family]} label={`${i.title} clip`} peaks={i.peaks} />
             </div>
           )}
-          {i.clip && Date.now() - i.ts >= CLIP_RETENTION_MS && <span className="muted" style={{ fontSize: 12 }}>Clip expired (audio is kept for 24 hours)</span>}
+          {i.clip && !kept && <span className="muted" style={{ fontSize: 12 }}>Clip expired (audio is kept for 24 hours)</span>}
         </div>
       </article>
-  );
+    );
+  };
 
   return (
     <section className="feed" aria-label="Feed">
@@ -365,7 +393,21 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
             {filtered && <button type="button" className="empty-clear" onClick={clearAll}>Show everything</button>}
           </div>
         )}
-        {rows.slice(0, limit).map((r) => (r.items.length === 1 ? card(r.items[0], r.key) : <BundleCard key={r.key} items={r.items} renderItem={(i) => card(i, String(i.id))} />))}
+        {rows.slice(0, limit).map((r, n) => {
+          const gap = silences.get(n);
+          const row = r.items.length === 1 ? card(r.items[0], r.key) : <BundleCard key={r.key} items={r.items} renderItem={(i) => card(i, String(i.id))} />;
+          return gap ? (
+            <Fragment key={r.key}>
+              <div className="feed-gap" role="separator" title="The receiver was most likely offline (a hung dongle or a restart)">
+                <b>Nothing heard for {forText(gap.to - gap.from)}</b>
+                <span>{sinceText(gap.from)} to {sinceText(gap.to)}</span>
+              </div>
+              {row}
+            </Fragment>
+          ) : (
+            row
+          );
+        })}
         {hasMore && (
           <div ref={more} className="feed-more">
             <button type="button" className="empty-clear" onClick={() => setLimit((l) => l + PAGE)}>Show more ({rows.length - limit} left)</button>
