@@ -299,6 +299,7 @@ button.ftoken { font: inherit; font-size: 12px; cursor: pointer; padding: 3px 10
 .nav-popup .maplibregl-popup-content { background: #12161dee; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; color: var(--text-2); font: 12px/1.5 Inter, system-ui, sans-serif; box-shadow: 0 8px 24px #0008; }
 .nav-popup .maplibregl-popup-tip { display: none; }
 .nav-card { display: flex; flex-direction: column; gap: 4px; }
+.nav-card > * { text-wrap: pretty; }
 .nav-card b { color: var(--text); font-size: 13px; }
 .nav-card .muted { font-size: 11px; }
 .nav-card .alert { color: #ff7a7a; font-weight: 600; }

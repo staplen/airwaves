@@ -28,7 +28,7 @@ export const SITES: Site[] = [
   { id: 'dca', name: 'DCA Tower', kind: 'atc', lat: 38.8521, lon: -77.0377, channels: [atc('DCA Tower', 119.1, 'DCA_TWR')] },
   { id: 'bwi', name: 'BWI Tower', kind: 'atc', lat: 39.1754, lon: -76.6684, channels: [atc('BWI Tower', 119.4, 'BWI_TWR')] },
   { id: 'iad', name: 'IAD Tower', kind: 'atc', lat: 38.9445, lon: -77.4558, channels: [atc('IAD Tower East', 120.1, 'IAD_TWR_E'), atc('IAD Tower Center', 120.25, 'IAD_TWR_C')] },
-  { id: 'pct-tyson', name: 'Potomac Departure (Tyson)', kind: 'atc', lat: 38.918, lon: -77.226, approx: true, note: 'Sector transmitter; location approximate.', channels: [atc('Potomac Departure', 118.95, 'DEP_TYSON')] },
+  { id: 'pct-tyson', name: 'Potomac Departure (Tysons)', kind: 'atc', lat: 38.918, lon: -77.226, approx: true, note: 'Sector transmitter; location approximate.', channels: [atc('Potomac Departure', 118.95, 'DEP_TYSON')] },
   { id: 'pct-luray', name: 'Potomac Approach (Luray)', kind: 'atc', lat: 38.665, lon: -78.459, approx: true, note: 'Sector transmitter; location approximate.', channels: [atc('Potomac Approach', 118.675, 'APP_LURAY')] },
   { id: 'pct-ojaay', name: 'Potomac Approach (OJAAY)', kind: 'atc', lat: 38.744, lon: -77.672, approx: true, note: 'Shown at the Potomac TRACON in Warrenton; transmitter location unknown.', channels: [atc('Potomac Approach', 119.85, 'APP_OJAAY')] },
   { id: 'pct-bwi', name: 'Potomac Approach (BWI)', kind: 'atc', lat: 39.12, lon: -76.74, approx: true, note: 'Sector transmitter; location approximate.', channels: [atc('Potomac Approach (BWI)', 119.0, 'APP_BWI')] },

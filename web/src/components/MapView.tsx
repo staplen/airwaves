@@ -315,7 +315,7 @@ function aircraftCard(a: Aircraft): HTMLElement {
   const line = (text: string, cls?: string) => {
     const d = document.createElement(cls === 'b' ? 'b' : 'div');
     if (cls && cls !== 'b') d.className = cls;
-    d.textContent = text;
+    d.textContent = glue(text);
     card.append(d);
   };
   line(a.flight ?? a.reg ?? a.hex.toUpperCase(), 'b');
@@ -326,14 +326,14 @@ function aircraftCard(a: Aircraft): HTMLElement {
   if (a.altBaro !== undefined) {
     const alt = a.altBaro === 'ground' ? 'On the ground' : a.altBaro >= 18000 ? `FL${Math.round(a.altBaro / 100)}` : `${a.altBaro.toLocaleString('en-US')} ft`;
     const rate = a.baroRate && Math.abs(a.baroRate) >= 300 ? `, ${a.baroRate > 0 ? 'climbing' : 'descending'} ${Math.abs(Math.round(a.baroRate / 100) * 100).toLocaleString('en-US')} ft/min` : '';
-    const sel = a.selAltFt && typeof a.altBaro === 'number' && Math.abs(a.selAltFt - a.altBaro) > 250 ? ` → ${a.selAltFt >= 18000 ? `FL${Math.round(a.selAltFt / 100)}` : `${Math.round(a.selAltFt / 100) * 100} ft`}` : '';
+    const sel = a.selAltFt && typeof a.altBaro === 'number' && Math.abs(a.selAltFt - a.altBaro) > 250 ? ` → ${a.selAltFt >= 18000 ? `FL${Math.round(a.selAltFt / 100)}` : `${(Math.round(a.selAltFt / 100) * 100).toLocaleString('en-US')} ft`}` : '';
     line(`${alt}${rate}${sel}`);
   }
   const motion = [a.gs !== undefined ? `${Math.round(a.gs)} kt` : undefined, a.track !== undefined ? `heading ${Math.round(a.track)}°` : undefined].filter(Boolean).join(' · ');
   if (motion) line(motion);
   if (a.emergency || (a.squawk && EMERGENCY_SQUAWKS.has(a.squawk))) line(`Squawk ${a.squawk ?? '—'}: ${a.squawk && SQUAWK_MEANING[a.squawk] ? SQUAWK_MEANING[a.squawk] : a.emergency}`, 'alert');
   else if (a.squawk) line(`Squawk ${a.squawk}`, 'muted');
-  line([a.via === 'uat' ? 'UAT 978 MHz' : 'ADS-B 1090 MHz', a.rssi !== undefined ? `signal ${Math.round(a.rssi)} dB` : undefined, `heard ${Math.round(a.seen)} s ago`].filter(Boolean).join(' · '), 'muted');
+  line([a.via === 'uat' ? 'UAT 978 MHz' : 'ADS-B 1090 MHz', a.rssi !== undefined ? `signal ${Math.round(a.rssi)} dB` : undefined, `heard ${ago(Date.now() - a.seen * 1000, Date.now())}`].filter(Boolean).join(' · '), 'muted');
   return card;
 }
 
@@ -421,7 +421,10 @@ function ghostPlaneImage(): ImageData {
 
 /** "7:02 PM" today, "yesterday 7:02 PM" or "Tue 7:02 PM" before that (these read mid-sentence: "last heard …"). */
 const fmtTime = (ms: number) => stamp(ms).replace(/^Yesterday/, 'yesterday');
-const fmtFt = (ft: number) => (ft >= 18000 ? `FL${Math.round(ft / 100)}` : `${Math.round(ft / 100) * 100} ft`);
+const fmtFt = (ft: number) => (ft >= 18000 ? `FL${Math.round(ft / 100)}` : `${(Math.round(ft / 100) * 100).toLocaleString('en-US')} ft`);
+
+/** Card text with each number held to its unit ("17,000 ft", "9 min ago") so a line never wraps between them. */
+const glue = (text: string) => text.replace(/(\d) (?=(?:s|min|h|ft|kt|dB|MHz|mph|mb)\b)/g, '$1\u00a0').replace(/\u00a0(min|s|h) ago\b/g, '\u00a0$1\u00a0ago');
 
 function card(lines: [string, string?][]): HTMLElement {
   const c = document.createElement('div');
@@ -429,7 +432,7 @@ function card(lines: [string, string?][]): HTMLElement {
   lines.forEach(([text, cls], i) => {
     const d = document.createElement(i === 0 ? 'b' : 'div');
     if (cls) d.className = cls;
-    d.textContent = text;
+    d.textContent = glue(text);
     c.append(d);
   });
   return c;
