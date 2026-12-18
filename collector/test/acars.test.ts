@@ -128,3 +128,42 @@ test('implausible positions are rejected', () => {
   // out of North America
   assert.equal(translateAcars('30', '182,HG,1815,3,KEWR,N 39.068,W 176.927,,,200')?.lat, undefined);
 });
+
+// ---- crew / dispatch free text (real messages heard here, Dec 2026) ----
+test('United dispatch message: medical, full text in capitals, route from the header', () => {
+  const r = translateAcars('5Z', '/C4 DISP MSG       / KEWR KMIA 16 140358\n31F...OUR LEO IS HAVING\nA MEDICAL ISSUE.\nALL WE KNOW IS CHEST\nPAINS. FA ARE ON WITH\nMEDLINK.\nWILL KEEP U POSTED')!;
+  assert.equal(r.headline, '31F...OUR LEO IS HAVING A MEDICAL ISSUE. ALL WE KNOW IS CHEST PAINS. FA ARE ON WITH MEDLINK. WILL KEEP U POSTED');
+  assert.deepEqual(r.crew, { category: 'Medical', score: 3, from: 'EWR', to: 'MIA' });
+});
+
+test('Delta label 30: hard-wrapped lines are joined back, cut words mended', () => {
+  const r = translateAcars('30', '150230 KTPA KLGA6\nA      \nAT 12.5. THOUGHTS ON RDU\n/. FA TIME OUT IN 2 HOUR\nS. MIGHT BE BEST SHOT AT\nREPLACEMENT CREW')!;
+  assert.equal(r.headline, 'AT 12.5. THOUGHTS ON RDU /. FA TIME OUT IN 2 HOURS. MIGHT BE BEST SHOT AT REPLACEMENT CREW');
+  assert.equal(r.crew?.category, 'Crew');
+  assert.equal(r.crew?.to, 'LGA');
+});
+
+test('JetBlue free text in comma fields; heading for another airport counts as a diversion', () => {
+  const r = translateAcars('41', '/FB 0302/AD KLGA/N 40.1,W 74.2,JBU1272,SOM03,ONE MORE TURN AND GOING,TO JFK.CURRENT FOB 10.4,,,,,,')!;
+  assert.match(r.headline, /^ONE MORE TURN AND GOING TO JFK/);
+  assert.equal(r.crew?.category, 'Diversion');
+});
+
+test('Republic, Breeze and Frontier envelopes', () => {
+  assert.equal(translateAcars('37', 'FTX01YX3636/15152348KRDUKEWR\n12/15/26 23:48Z 0076\nN39 08.0 W076 40.1\n--FREETEXT--\nCOPY HOLD NUMBERS WHAT \nLOOKS LIKE BEST \nDIVERSION APT IF \nNEEDED/Q/')?.crew?.category, 'Diversion');
+  const b = translateAcars('80', '3J01 DSPTCH 1433/15 KRSW/KISP .N229BZ\nCOPY THANKS. PLANNED\nLANDING WITH 11.8\nWE CALC BINGO AT 6.0\nHOPING FOR THE BEST')!;
+  assert.equal(b.headline, 'COPY THANKS. PLANNED LANDING WITH 11.8 WE CALC BINGO AT 6.0 HOPING FOR THE BEST');
+  assert.equal(b.crew?.category, 'Fuel');
+  assert.equal(translateAcars('1L', 'FFT3423,KLGA,0206,    ,WX GRND STOP. NEEDED ADDITIONAL GAS FOR EXP DELAYS.')?.crew?.category, 'Fuel');
+});
+
+test('free text with nothing notable is still a crew message, untagged', () => {
+  const r = translateAcars('30', '150530  JFK  BNA3\n          A\nRECEIVED. ANY IDEA WHAT THE CHANGE IS')!;
+  assert.equal(r.headline, 'RECEIVED. ANY IDEA WHAT THE CHANGE IS');
+  assert.equal(r.crew?.category, undefined);
+});
+
+test('maintenance-computer pages are not crew messages', () => {
+  assert.equal(translateAcars('H1', '1-30 CREW FORCE MEAS SYS       \n R AIL FDR CFS      MT238  \n  FAILED/WIRING      \n  R AIL FDR FORCE SENSOR            \nEquation ID: B1-070186   '), undefined);
+  assert.equal(translateAcars('H1', 'ROB SLAT DIS PROX SFEC2      NEAR \nLIB SLAT DIS PROX SFEC1       FAR '), undefined);
+});

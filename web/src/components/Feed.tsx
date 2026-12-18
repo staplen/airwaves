@@ -29,7 +29,7 @@ const EMPTY_BODY = /^[^\p{L}\p{N}]*$/u;
 // Filterable types: each family splits into types by feed item kind, plus a per-family
 // catch-all for kinds we don't know yet. Everything is shown until a viewer unticks types.
 const CATEGORIES: { family: Family; subs: { id: string; label: string; kinds: string[] }[] }[] = [
-  { family: 'air', subs: [{ id: 'atc', label: 'ATC', kinds: ['ATC'] }, { id: 'datalink', label: 'Datalink', kinds: ['Datalink'] }, { id: 'aircraft', label: 'Aircraft', kinds: ['Aircraft'] }, { id: 'emergency', label: 'Emergencies', kinds: ['Emergency'] }] },
+  { family: 'air', subs: [{ id: 'atc', label: 'ATC', kinds: ['ATC'] }, { id: 'datalink', label: 'Datalink', kinds: ['Datalink'] }, { id: 'crew', label: 'Crew messages', kinds: ['Crew message'] }, { id: 'aircraft', label: 'Aircraft', kinds: ['Aircraft'] }, { id: 'emergency', label: 'Emergencies', kinds: ['Emergency'] }] },
   { family: 'sea', subs: [{ id: 'ships', label: 'Ships', kinds: ['Ship'] }] },
   { family: 'wx', subs: [{ id: 'radio', label: 'Weather radio', kinds: ['Weather'] }, { id: 'alerts', label: 'Weather alerts', kinds: ['Weather alert', 'Weather test'] }, { id: 'balloons', label: 'Balloons', kinds: ['Balloon'] }] },
   { family: 'bcast', subs: [{ id: 'radio-hd', label: 'HD Radio', kinds: ['Radio'] }] },
@@ -45,6 +45,9 @@ const TYPES: TypeOpt[] = CATEGORIES.flatMap((c) => [
 const TYPE_BY_ID = new Map(TYPES.map((t) => [t.id, t]));
 const SUB_OF_KIND = new Map(CATEGORIES.flatMap((c) => c.subs.flatMap((s) => s.kinds.map((k) => [k, s.id] as const))));
 const HIDDEN_KEY = 'airwaves.feedHidden';
+const CHATTER_KEY = 'airwaves.chatterDismissed'; // id of the crew-message highlight this browser closed
+/** Crew-message categories shown in the alert colour (the collector's score-3 ones). */
+const HOT_TAGS = new Set(['Medical', 'Emergency', 'Diversion', 'Security']);
 
 function readHidden(): string[] {
   try {
@@ -85,7 +88,7 @@ const FAMILY_ORDER: Family[] = ['air', 'bcast', 'wx', 'home', 'rail', 'ham', 'se
 const PAGE = 30;
 
 /** Memoised: the app re-renders every second for its countdowns, the feed only when its items change. */
-export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
+export const Feed = memo(function Feed({ items, chatter }: { items: FeedItem[]; chatter?: FeedItem }) {
   // Types are all shown to start; viewers untick the ones they don't want (remembered per browser).
   const [hidden, setHiddenState] = useState<string[]>(readHidden);
   const setHidden = (next: string[]) => {
@@ -105,6 +108,21 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(PAGE);
+  const [chatterOff, setChatterOff] = useState(() => {
+    try {
+      return Number(localStorage.getItem(CHATTER_KEY) ?? 0);
+    } catch {
+      return 0;
+    }
+  });
+  const closeChatter = (id: number) => {
+    setChatterOff(id);
+    try {
+      localStorage.setItem(CHATTER_KEY, String(id));
+    } catch {
+      /* per-viewer convenience only */
+    }
+  };
 
   const words = useMemo(() => query.trim().toLowerCase().split(/\s+/).filter(Boolean), [query]);
   const typeOk = (i: FeedItem) => !hidden.includes(subOf(i));
@@ -261,7 +279,7 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
           </div>
           {i.body && !PLACEHOLDER.test(i.body) && !EMPTY_BODY.test(i.body) && (
             <div className={i.mono ? 'catch-body mono' : 'catch-body'} style={i.tag === 'Station message' ? { color: 'var(--muted)' } : undefined}>
-              {i.tag && <span className="catch-tag">{i.tag}</span>}
+              {i.tag && <span className={HOT_TAGS.has(i.tag) && i.kind === 'Crew message' ? 'catch-tag hot' : 'catch-tag'}>{i.tag}</span>}
               {highlight(i.body, words)}
             </div>
           )}
@@ -386,6 +404,16 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
         )}
       </div>
       <div className="feed-list" ref={list}>
+        {chatter && chatter.id !== chatterOff && !words.length && !hidden.includes('crew') && (
+          <section className="chatter" aria-label="Top crew message of the last 24 hours">
+            <div className="chatter-head">
+              <span>Top crew message · 24 h</span>
+              <button type="button" className="chatter-all" onClick={() => setHidden(TYPES.map((t) => t.id).filter((x) => x !== 'crew'))}>See all</button>
+              <button type="button" className="chatter-x" aria-label="Hide the top crew message" title="Hide until there's a new one" onClick={() => closeChatter(chatter.id)}>×</button>
+            </div>
+            {card(chatter, `chatter:${chatter.id}`)}
+          </section>
+        )}
         {shown.length === 0 && (
           <div className="card empty">
             {!filtered

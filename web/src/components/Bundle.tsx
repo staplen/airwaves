@@ -26,6 +26,7 @@ const RULES: Record<string, Rule> = {
   Home: { ...PER_HOUR, noun: ['reading', 'readings'] },
   Balloon: { gap: 30 * MIN, span: 120 * MIN, noun: ['update', 'updates'] },
   Emergency: { gap: -1, span: -1, noun: ['alert', 'alerts'] }, // never folded: each one matters
+  'Crew message': { gap: -1, span: -1, noun: ['message', 'messages'] }, // never folded: each one is its own story
   APRS: { ...PER_LOOP, noun: ['station', 'stations'] },
   'APRS weather': { ...PER_HOUR, noun: ['report', 'reports'] },
 };

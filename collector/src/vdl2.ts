@@ -1,5 +1,6 @@
 import { groundStation } from './groundstations.ts';
 import { airport, flightName, translateAcars, translateCpdlc } from './acars.ts';
+import type { Translation } from './acars.ts';
 
 // Turns dumpvdl2 JSON (decoded:json:udp output) into feed items worth showing.
 // Most VDL2 frames are link-layer housekeeping; we keep only messages with content.
@@ -18,6 +19,7 @@ export interface Vdl2Catch {
   points?: { lat: number; lon: number; altFt?: number; ts: number }[]; // timed fixes for the trail
   coarse?: boolean; // position only to the nearest ~half degree (check-in frames): not drawn as a trail
   raw?: string; // the original message text, shown on request
+  crew?: Translation['crew']; // crew / dispatch free text: the body is the message itself
 }
 
 type Obj = Record<string, unknown>;
@@ -142,7 +144,7 @@ export function parseVdl2(raw: string): Vdl2Catch | undefined {
   if (!acars || !text || looksEncoded(text)) return undefined;
   const tr = translateAcars(str(acars.label), text);
   if (!tr) return undefined;
-  return { ts, freqMhz, flight, reg, hex, title: who, body: tr.headline, lat: tr.lat, lon: tr.lon, points: tr.points?.map((p) => ({ lat: p.lat, lon: p.lon, altFt: p.altFt, ts: utcOnDay(p.utc, ts) })), raw: tr.headline === text ? undefined : text };
+  return { ts, freqMhz, flight, reg, hex, title: who, body: tr.headline, lat: tr.lat, lon: tr.lon, points: tr.points?.map((p) => ({ lat: p.lat, lon: p.lon, altFt: p.altFt, ts: utcOnDay(p.utc, ts) })), raw: tr.headline === text ? undefined : text, crew: tr.crew };
 }
 
 // ---- multi-block ACARS: long messages arrive as several frames (`more: true` on all but the last), each block

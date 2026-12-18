@@ -198,6 +198,13 @@ button.tog[aria-pressed='false'] { color: var(--muted); }
 .heat-row { display: grid; height: 6px; }
 .heat-row i { display: block; }
 .catch-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line-strong); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); vertical-align: 1px; }
+.catch-tag.hot { border-color: #e5484d; color: #ff6b6f; }
+.chatter { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.chatter-head { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 0 4px; }
+.chatter-head > span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chatter-all, .chatter-x { white-space: nowrap; background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+.chatter-all:hover, .chatter-x:hover { color: var(--text); background: var(--raised); }
+.chatter-x { font-size: 15px; line-height: 1; text-transform: none; }
 .clip-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .clip-row .clipper { margin-top: 0; }
 .clip-row > :last-child { flex: 1; min-width: 0; }

@@ -98,8 +98,119 @@ function altText(v: string): string | undefined {
   return `${n.toLocaleString('en-US')} ft`;
 }
 
+// ---- crew / dispatch free text ----------------------------------------------------------------
+// Typed messages between the flight deck and the airline ("PAX IN 31F HAVING CHEST PAINS, FA ON WITH MEDLINK").
+// Each airline wraps them in its own header; the text is often hard-wrapped at a fixed width, cutting words.
+
+/** What a crew message is about, most serious first (ties go to the earlier rule). */
+export const CREW_CATEGORIES = ['Medical', 'Emergency', 'Diversion', 'Security', 'Crew', 'Turbulence', 'Mechanical', 'Fuel', 'Weather', 'Delay', 'Ops', 'Human'] as const;
+export type CrewCategory = (typeof CREW_CATEGORIES)[number];
+
+const CREW_RULES: { category: CrewCategory; score: number; re: RegExp }[] = [
+  { category: 'Medical', score: 3, re: /\b(MEDLINK|MEDAIRE|STAT-?MD|MED(ICAL)?\s+(ISSUE|EMER\w*|EVENT|SITUATION|IN PROGRESS)|CHEST PAINS?|PASSED OUT|UNCONSCIOUS|UNRESPONSIVE|SEIZURE|STROKE|HEART ATTACK|CARDIAC|DIABETIC|ALLERG\w*|EPI-?PEN|DEFIB\w*|AED|CPR|NOT FEELING WELL|VOMIT\w*|FAINTED|DR ON ?BOARD|DOC(TOR)? ON ?BOARD|NURSE ON ?BOARD|PARAMEDICS?|MEDICS)\b/ },
+  { category: 'Emergency', score: 3, re: /\b(MAYDAY|PAN PAN|DECLARED?\s+(AN?\s+)?EMER\w*|SMOKE|FUMES|FIRE|EVAC\w*|BIRD ?STRIKE|LIGHTNING STRIKE|ENG(INE)?\s+(SHUT ?DOWN|FAIL\w*)|SHUT DOWN (THE |#?\d )?ENG\w*|PRECAUTIONARY|LASER(ED)?)\b/ },
+  { category: 'Diversion', score: 3, re: /\b(DIVERT\w*|DIVERSION|RETURN(ING)?\s+TO\s+(THE\s+)?(FIELD|GATE|[A-Z]{3,4})\b|RTN\s+TO|AIR ?TURN ?BACK|TURNING BACK)\b/ },
+  { category: 'Security', score: 3, re: /\b(UNRULY|DISRUPTIVE|INTOXICATED|DRUNK|RESTRAIN\w*|POLICE|LAW ENFORCEMENT|THREAT\w*|BOMB|ASSAULT\w*|FIGHT(ING)?|SUSPICIOUS)\b/ },
+  { category: 'Crew', score: 2, re: /\b(TIME OUT|TIMED OUT|TIMING OUT|DUTY (DAY|TIME|LIMIT)S?|(NOT|STILL) LEGAL|REPLACEMENT CREW|NEW CREW|(CAPT|CA|FO|FA) (IS )?SICK|SICK CALL)\b/ },
+  { category: 'Turbulence', score: 2, re: /\b(SEV(ERE)?|MOD(ERATE)?|HEAVY)\s+(TURB\w*|CHOP)\b/ },
+  { category: 'Mechanical', score: 2, re: /\b(INOP|FAIL(ED|URE|S)?|MALFUNCTION\w*|LEAK\w*|CRACK(ED)?|FELL OFF|BROKEN|STUCK|VIBRAT\w*|OVERSPEED|WRITE (IT )?UP|WRITEUP|NOT WORKING|WONT (WORK|START|OPEN|CLOSE)|MTC|MX|MAINT(ENANCE)?)\b/ },
+  { category: 'Fuel', score: 2, re: /\b(BINGO|MIN(IMUM)? FUEL|LOW (ON )?FUEL|BURN(ING)? MORE|MORE FUEL|EXTRA (FUEL|GAS)|ADDITIONAL (FUEL|GAS)|FUEL STOP)\b/ },
+  { category: 'Turbulence', score: 1, re: /\b(TURB\w*|CHOP(PY)?|BUMPY|ROUGH|RIDES?)\b/ },
+  { category: 'Weather', score: 1, re: /\b(AT MINS|BELOW MINS|WIND ?SHEAR|ICING|DE-?ICE?\w*|LOW VIS\w*|FOG|SNOW\w*|THUNDERSTORMS?|TSTMS?|CONVECTION|CROSSWIND|GUSTS?)\b/ },
+  { category: 'Delay', score: 1, re: /\b(MORE TURNS?|TURNS? IN (THE )?HOLD|GR(OU)?ND STOP|GDP|HOLD(ING)?|EFC|DELAY\w*|LATE|MISSED CONNECT\w*|MISCONNECT\w*)\b/ },
+  { category: 'Ops', score: 1, re: /\b(GATE (AGENT|KEEPER|HOLD|CHANGE)|CLOSEST GATE|NO GATE|CATERING|NO FOOD|TUG|LAV(ATORY)?|TOILET|WIFI|STBY PAX|STANDBY PAX|CONNECT(ION|IONS|ING))\b/ },
+  { category: 'Human', score: 1, re: /\b(LOL|HAHA\w*|LMAO|WEDDING|BIRTHDAY|CHRISTMAS|XMAS|HAPPY (NEW YEAR|HOLIDAYS|THANKSGIVING)|MERRY|RETIRE\w*|LAST FLIGHT|FINAL FLIGHT|FIRST FLIGHT|PROPOS(AL|E|ED)|BEER|PIZZA|PUPPY|DOGS?|SWEET TALK\w*|TOO COOL)\b/ },
+];
+
+/** The most serious category a crew message's text matches, or undefined for none. */
+export function flagCrewText(text: string): { category: CrewCategory; score: number } | undefined {
+  const t = text.toUpperCase();
+  let best: { category: CrewCategory; score: number } | undefined;
+  for (const r of CREW_RULES) if (r.re.test(t) && (!best || r.score > best.score)) best = { category: r.category, score: r.score };
+  return best;
+}
+
+/** Rank of a category for picking the day's most interesting message (higher = more serious). */
+export function crewScore(category?: string): number {
+  return CREW_RULES.filter((r) => r.category === category).reduce((a, r) => Math.max(a, r.score), 0);
+}
+
+/** "KEWR" → "EWR" for US airports; others stay as sent. */
+const short = (c: string) => (/^K[A-Z]{3}$/.test(c) ? c.slice(1) : c);
+
+// Short words that end or start a line on their own far more often than as half of a cut word.
+const WHOLE = new Set(['A', 'AN', 'AT', 'TO', 'THE', 'AND', 'FOR', 'OF', 'IN', 'ON', 'IS', 'IT', 'WE', 'US', 'BE', 'OR', 'IF', 'SO', 'BY', 'NO', 'MY', 'UP', 'ARE', 'WAS', 'BUT', 'YOU', 'U']);
+
+/**
+ * Lines hard-wrapped at a fixed width ("JUST A REMI" / "NDER ABOUT") are joined back without a space; other lines
+ * with one. A width counts as hard-wrapped when two or more lines fill it exactly (or `fixed`, for fields that are
+ * always cut at a set width). At a cut, a space still goes in after punctuation or around a short whole word.
+ */
+export function unwrap(lines: string[], fixed = false): string {
+  const ls = lines.map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim());
+  const w = Math.max(0, ...ls.map((l) => l.length));
+  const full = fixed || (w >= 22 && ls.filter((l) => l.length === w).length >= 2);
+  let out = '';
+  ls.forEach((l, k) => {
+    if (k === 0) return void (out = l.trim());
+    const prev = ls[k - 1];
+    const tail = prev.match(/(\S+)$/)?.[1] ?? '';
+    const head = l.trim().match(/^(\S+)/)?.[1] ?? '';
+    const cut = full && (fixed || prev.length === w) && /[A-Z0-9]$/.test(prev) && /^[A-Z0-9]/.test(l) && !WHOLE.has(tail) && !WHOLE.has(head);
+    out += (cut ? '' : ' ') + l.trim();
+  });
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
+/** Reads like typed sentences rather than codes and numbers. */
+function readsLikeProse(s: string): boolean {
+  const toks = s.split(/\s+/).filter(Boolean);
+  const words = toks.filter((w) => /^[A-Za-z']{2,}[.,!?:;]*$/.test(w));
+  const symbols = (s.match(/[^A-Za-z0-9\s.,'!?:;/()-]/g) ?? []).length;
+  return words.length >= 3 && words.length / toks.length >= 0.5 && symbols <= 3 + toks.length / 10;
+}
+
+export interface CrewMessage {
+  text: string; // the typed message, unwrapped, in its original capitals
+  from?: string; // route from the header, when it has one
+  to?: string;
+}
+
+/** The typed text inside the free-text envelopes heard here, or undefined when the message isn't one. */
+export function crewMessage(text: string): CrewMessage | undefined {
+  const t = text.replace(/\r/g, '').trim();
+  let m: RegExpMatchArray | null;
+  let body: string | undefined;
+  let from: string | undefined;
+  let to: string | undefined;
+  // United: "/C4 DISP MSG       / KFLL KEWR 15 004033\n…", "/TXT \n…"
+  if ((m = t.match(/^\/\w+ DISP MSG\s*\/\s*([A-Z]{4}) ([A-Z]{4}) [^\n]*\n([\s\S]+)$/))) [, from, to, body] = m;
+  else if ((m = t.match(/^\/TXT\s*\n([\s\S]+)$/))) body = unwrap(m[1].split('\n'));
+  // American: "OS KDJT /FTM\n…"
+  else if ((m = t.match(/^OS [A-Z]{3,4} \/FTM\w*\n([\s\S]+)$/))) body = m[1];
+  // Delta / Endeavor (label 30): "150030  LGA  STL3\n          A D\n…" or "161930 KDCA KATL7\n/FN 1798\nA      \n…"
+  else if ((m = t.match(/^\d{6}\s+([A-Z]{3,4})\s+([A-Z]{3,4})\d\n(?:\/FN \d+\n)?\s*A(?:\s+D)?\s*\n([\s\S]+)$/))) [, from, to, body] = m;
+  // Breeze: "3J01 DSPTCH 1433/15 KRSW/KISP .N229BZ\n…"
+  else if ((m = t.match(/^\w{4} DSPTCH \S+ ([A-Z]{4})\/([A-Z]{4})[^\n]*\n([\s\S]+)$/))) [, from, to, body] = m;
+  // Republic: "FTX01YX3636/15152348KRDUKEWR\n…\n--FREETEXT--\n…/Q/"
+  else if ((m = t.match(/^FTX\d+\w+\/\d{8}([A-Z]{4})([A-Z]{4})[\s\S]*?--FREETEXT--\n([\s\S]+)$/))) [, from, to, body] = m;
+  // Frontier: "FFT3423,KLGA,0206,    ,WX GRND STOP. NEEDED …"
+  else if ((m = t.match(/^F\w+,([A-Z]{4}),\d{4},[^,\n]*,([\s\S]+)$/))) [, to, body] = m;
+  // JetBlue: "/FB 0138/AD KHPN/N 38.434,W 75.250,JBU1068,SOM03,RIDES HAVE NOT BEEN GREA,T BUT …,,,," (24-character fields)
+  else if ((m = t.match(/^\/FB \d+\/AD ([A-Z]{4})\/[^,]*,[^,]*,[^,]*,[^,]*,([\s\S]+)$/))) {
+    to = m[1];
+    body = unwrap(m[2].split(','), true);
+  }
+  if (body === undefined) return undefined;
+  const clean = (body.includes('\n') ? unwrap(body.split('\n')) : body.trim()).replace(/\/Q\/\s*$/, '').trim();
+  if (!clean || !readsLikeProse(clean)) return undefined;
+  return { text: clean, from: from && short(from), to: to && short(to) };
+}
+
 export interface Translation {
   headline: string; // short, plain English
+  /** Crew / dispatch free text: shown in full as a crew message, with its category when one matched. */
+  crew?: { category?: CrewCategory; score: number; from?: string; to?: string };
   lat?: number;
   lon?: number;
   /** A run of timed fixes (flight summaries log one a minute): drawn as the plane's trail. utc = "HHMMSS". */
@@ -109,6 +220,10 @@ export interface Translation {
 /** Returns a plain-English reading, or undefined to drop the message. */
 export function translateAcars(label: string | undefined, text: string): Translation | undefined {
   const t = text.trim();
+
+  // Crew / dispatch free text in a known airline envelope.
+  const cm = crewMessage(t);
+  if (cm) return crewTranslation(cm);
 
   // Position report: POSN38175W077049,HVNNN,201614,370,BAILZ,202033,PALEO,M55,298029,…
   let m = t.match(/^POSN([NS])?(\d{5})([EW])(\d{6}),([A-Z0-9]{2,5}),(\d{6}),(\d{3}),([A-Z0-9]{2,5}),(\d{6}),([A-Z0-9]{2,5}),([MP])(\d{2}),(\d{3})(\d{2,3})/);
@@ -259,8 +374,20 @@ export function translateAcars(label: string | undefined, text: string): Transla
   const words = firstLine.split(/\s+/).filter((w) => /^[A-Za-z']{2,}[.,!?]?$/.test(w));
   const symbols = (firstLine.match(/[^A-Za-z0-9\s.,'!?-]/g) ?? []).length;
   if (words.length < 4 || words.length / firstLine.split(/\s+/).length < 0.6 || symbols > 3) return undefined;
-  const quote = firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
-  return { headline: `Text message: "${quote.charAt(0) + quote.slice(1).toLowerCase()}"` };
+  // Engine and maintenance-computer readouts (label H1, MDC pages split across blocks) have word-like lines too.
+  if (label === 'H1' || /Equation ID|\bLRU\b|\bATA\d|SFEC|FADEC|\bPPH\b|\bDEG\b/i.test(t)) return undefined;
+  const lines = t.replace(/\r/g, '').split('\n');
+  const from = lines.findIndex((l) => l.trim() === firstLine);
+  const body = unwrap(lines.slice(Math.max(0, from)).filter((l) => !/^PAGE\s+\d+/i.test(l.trim())));
+  return readsLikeProse(body) ? crewTranslation({ text: body }) : undefined;
+}
+
+function crewTranslation(cm: CrewMessage): Translation {
+  let flag = flagCrewText(cm.text);
+  // Heading somewhere other than the filed destination ("ONE MORE TURN AND GOING TO JFK" on a flight to LGA).
+  const elsewhere = cm.to && cm.text.match(/\b(?:GOING|HEADED|HEADING|PROCEEDING|DIVERTING)\s*TO\s+K?([A-Z]{3})\b/)?.[1];
+  if (elsewhere && elsewhere !== cm.to && IATA[elsewhere] && (flag?.score ?? 0) < 3) flag = { category: 'Diversion', score: 3 };
+  return { headline: cm.text, crew: { category: flag?.category, score: flag?.score ?? 0, from: cm.from, to: cm.to } };
 }
 
 /** Plain-English CPDLC replies and common instructions. */

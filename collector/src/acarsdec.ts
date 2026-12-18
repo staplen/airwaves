@@ -53,6 +53,7 @@ export function parseAcarsdec(line: string): Vdl2Catch | undefined {
         ts, freqMhz, flight, reg, title, body: tr.headline, lat: tr.lat, lon: tr.lon,
         points: tr.points?.map((p) => ({ lat: p.lat, lon: p.lon, altFt: p.altFt, ts: utcOnDay(p.utc, ts) })),
         raw: text && tr.headline !== text ? text : undefined,
+        crew: tr.crew,
       };
     }
     // Corrupt frames that don't parse are dropped; acarsdec's own origin/destination decode is trusted only when clean.

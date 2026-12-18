@@ -4,7 +4,7 @@
 export const SOURCE_TYPES: Record<string, string[]> = {
   adsb: ['aircraft'],
   atc: ['atc'],
-  vdl2: ['datalink'],
+  vdl2: ['datalink', 'crew'],
   ais: ['ships', 'family:sea'],
   ism: ['street', 'sensors', 'meter', 'family:home'],
   noaa: ['radio', 'alerts'],
@@ -13,7 +13,7 @@ export const SOURCE_TYPES: Record<string, string[]> = {
   trains: ['trains', 'family:rail'],
   rail: ['rail-radio'],
   uat: ['aircraft'],
-  acars: ['datalink'],
+  acars: ['datalink', 'crew'],
   aprs: ['aprs', 'aprs-wx', 'family:ham'],
 };
 

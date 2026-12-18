@@ -58,7 +58,7 @@ export function App() {
         <MapView snapshot={snapshot} feed={feed} />
         {!isStatic && <WhatWasThat />}
         <div className="feedfloat">
-          <Feed items={feed} />
+          <Feed items={feed} chatter={snapshot?.chatter} />
         </div>
         {dialOpen && (
           <div className="dialpop">

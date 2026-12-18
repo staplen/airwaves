@@ -19,6 +19,7 @@ import { describeCar, TireGrouper, tireReading } from './tires.ts';
 import { loadGroundStations } from './groundstations.ts';
 import { AprsState, ingestAprsFiles, tcpLines, UatState } from './extra.ts';
 import { parseAcarsdec } from './acarsdec.ts';
+import { crewScore } from './acars.ts';
 import { addProbe, ingestSurvey, surveyReport, type SurveyState } from './survey.ts';
 import { ingestProbes } from './probe.ts';
 import type { AprsPacket } from './aprs.ts';
@@ -223,6 +224,7 @@ function snapshot(): Snapshot {
     },
     sensors: [...sensors.values()].filter((x) => now - x.lastSeen < 86_400_000).sort((a, b) => (localDay(b.lastSeen) === day ? b.heardToday : 0) - (localDay(a.lastSeen) === day ? a.heardToday : 0) || b.lastSeen - a.lastSeen).slice(0, 40),
     slotStats: slotStats(now, aircraft),
+    chatter: bestCrewMessage(now),
     sdr: rot ? scheduler?.sdr : undefined,
     pinned: pins.map((p) => {
       const x = sensors.get(p.key);
@@ -242,6 +244,17 @@ function slotFailure(id: string, now: number): string | undefined {
   return `Slot failed: ${f.reason}`;
 }
 
+
+/** The day's most interesting crew message: the most serious category, then the newest. Re-read every 15 s. */
+let chatterCache: { at: number; item?: FeedItem } | undefined;
+function bestCrewMessage(now: number): FeedItem | undefined {
+  if (!chatterCache || now - chatterCache.at > 15_000) {
+    const items = store.feedOfKindSince('Crew message', now - 86_400_000);
+    const best = items.reduce<FeedItem | undefined>((a, i) => (!a || crewScore(i.tag) > crewScore(a.tag) ? i : a), undefined);
+    chatterCache = { at: now, item: best };
+  }
+  return chatterCache.item;
+}
 
 // ---- header tiles: one headline number + one interesting line per slot ---------------------
 let trainsToday: { day: string; bursts: number; units?: number[]; dpu?: number } = { day: '', bursts: 0, units: [] };
@@ -559,6 +572,7 @@ function onVdl2Frame(raw: string) {
 // against ADS-B for the same airframes, so this is a cautious guess (half a half-degree cell's diagonal, rounded up).
 const COARSE_KM = 25;
 /** One translated datalink message, from VDL2 or plain VHF ACARS: names, trails, sightings, feed. */
+const crewSeen = new Map<string, number>(); // crew message text → when it was published
 function onDatalink(c: NonNullable<ReturnType<typeof parseVdl2>>) {
   const key = c.flight ?? c.reg ?? c.title;
   if (c.hex && (c.flight || c.reg)) dlNames.set(c.hex, { name: (c.flight ?? c.reg)!, ts: c.ts });
@@ -567,6 +581,15 @@ function onDatalink(c: NonNullable<ReturnType<typeof parseVdl2>>) {
   for (const p of c.points ?? []) tracks.add('dl', trackKey, p.lon, p.lat, p.altFt, p.ts, c.flight ?? c.reg, dlInfo);
   if (!c.points && c.lat !== undefined && c.lon !== undefined && !c.coarse) tracks.add('dl', trackKey, c.lon, c.lat, c.altFt, c.ts, c.flight ?? c.reg, dlInfo);
   store.sight(localDay(c.ts), 'vdl2', key, c.ts);
+  // Crew / dispatch free text: every one gets its own card (once: retransmissions and duplicate blocks are dropped).
+  if (c.crew) {
+    for (const [t, at] of crewSeen) if (c.ts - at > 3600_000) crewSeen.delete(t);
+    if (crewSeen.has(c.body)) return;
+    crewSeen.set(c.body, c.ts);
+    const route = c.crew.from && c.crew.to ? ` · ${c.crew.from} → ${c.crew.to}` : c.crew.to ? ` · to ${c.crew.to}` : '';
+    publishFeed({ ts: c.ts, family: 'air', kind: 'Crew message', title: `${c.title}${route}`, meta: `${c.freqMhz.toFixed(3)}`, body: c.body, raw: c.raw, tag: c.crew.category, lat: c.lat, lon: c.lon, ref: c.hex ? `air:${c.hex}` : undefined });
+    return;
+  }
   // At most one feed item per flight every 10 minutes, except controller datalink.
   const last = lastVdl2PerFlight.get(key) ?? 0;
   if (!c.title.includes('controller') && c.ts - last < 5 * 60_000) return;

@@ -290,6 +290,7 @@ export interface Snapshot {
   sensors?: SensorInfo[]; // recent 315/433 MHz sensors, most-heard first (local view only)
   pinned?: PinnedStat[]; // sensor readings pinned to the top stats
   slotStats?: Record<string, SlotStat>; // header tile per slot id
+  chatter?: FeedItem; // the most interesting crew message of the last 24 hours (category, then newest)
   sdr?: SdrHealth; // the dongle's health from the scheduler ("hung": it stopped streaming and the loop is paused)
 }
 

@@ -118,6 +118,11 @@ export class Store {
     return rows.map(toItem);
   }
 
+  /** Items of one kind since `sinceTs`, newest first. */
+  feedOfKindSince(kind: string, sinceTs: number): FeedItem[] {
+    return (this.db.prepare('SELECT * FROM feed WHERE kind = ? AND ts >= ? ORDER BY ts DESC, id DESC').all(kind, sinceTs) as Array<Record<string, unknown>>).map(toItem);
+  }
+
   /** The newest `perKind` items of each kind, newest first, so busy kinds (ATC) don't push out quiet ones. */
   recentFeedPerKind(perKind = FEED_PER_KIND): FeedItem[] {
     const rows = this.db
