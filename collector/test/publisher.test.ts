@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FeedItem, Overlays, RadioStation } from '../../shared/types.ts';
-import { backoffMs, deployOrder, referencedMedia, relUrl, resolveMedia, rewriteFeedItem, rewriteOverlays, rewriteStation, selectExpired } from '../src/publisher.ts';
+import { backoffMs, deployOrder, dropMissingImages, referencedMedia, relUrl, resolveMedia, rewriteFeedItem, rewriteOverlays, rewriteStation, selectExpired } from '../src/publisher.ts';
 
 const item: FeedItem = { id: 1, ts: 1, family: 'air', kind: 'ATC', title: 't', meta: '', body: '', clip: '/api/clips/atc/a%20b.mp3', image: '/api/art/x.jpg' };
 
@@ -84,4 +84,16 @@ test('deploy order puts assets first and index.html last', () => {
 
 test('backoff doubles up to five minutes', () => {
   assert.deepEqual([1, 2, 3, 20].map(backoffMs), [5000, 10_000, 20_000, 300_000]);
+});
+
+test('dropMissingImages removes only image links whose file is not on the server', () => {
+  const st = rewriteStation({ key: 'k', freq: '1', program: 0, art: '/api/art/a.jpg', logo: '/api/art/gone.png', clip: '/api/clips/radio/c.mp3', updatedAt: 1 });
+  const out = dropMissingImages(st, (rel) => rel !== 'art/gone.png');
+  assert.equal(out.logo, undefined);
+  assert.equal('logo' in out, false);
+  assert.equal(out.art, 'art/a.jpg');
+  assert.equal(out.clip, 'clips/radio/c.mp3'); // clips are left alone: the page already says when one has expired
+  assert.equal(st.logo, 'art/gone.png'); // input untouched
+  const f = rewriteFeedItem(item);
+  assert.equal(dropMissingImages(f, () => true), f);
 });

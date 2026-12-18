@@ -17,6 +17,11 @@ const forText = (ms: number) => {
 };
 
 const PLACEHOLDER = /^(Transcript coming soon|Latest 60-second clip)/;
+/** An image that fails to load (deleted from the server) is hidden rather than shown broken. */
+const hideBroken = (e: { currentTarget: HTMLImageElement }) => {
+  e.currentTarget.style.display = 'none';
+};
+
 const CLIP_RETENTION_MS = 24 * 3600_000; // matches the collector's audio and album-art purge
 /** A body with no letters or digits in it (an APRS weather report with no readings came out as "."). */
 const EMPTY_BODY = /^[^\p{L}\p{N}]*$/u;
@@ -246,7 +251,7 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
     return (
       <article key={key} className="card catch">
         <div className="bar" style={{ background: FAMILY_COLOR[i.family] }} />
-        {i.image && !i.clip && kept && <img className="catch-art" src={i.image} alt="" loading="lazy" width={56} height={56} />}
+        {i.image && !i.clip && kept && <img className="catch-art" src={i.image} alt="" onError={hideBroken} loading="lazy" width={56} height={56} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="catch-head">
             <span className="catch-kind" style={{ color: FAMILY_COLOR[i.family] }}>{highlight(kindLabel(i.kind), words)}</span>
@@ -268,7 +273,7 @@ export const Feed = memo(function Feed({ items }: { items: FeedItem[] }) {
           )}
           {i.clip && kept && (
             <div className="clip-row">
-              {i.image && <img className="clip-art" src={i.image} alt="" loading="lazy" width={52} height={52} />}
+              {i.image && <img className="clip-art" src={i.image} alt="" onError={hideBroken} loading="lazy" width={52} height={52} />}
               <ClipPlayer src={i.clip} color={FAMILY_COLOR[i.family]} label={`${i.title} clip`} peaks={i.peaks} />
             </div>
           )}

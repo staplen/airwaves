@@ -64,6 +64,21 @@ export function referencedMedia(...docs: unknown[]): string[] {
   return [...found];
 }
 
+const IMAGE_KEYS = ['image', 'art', 'logo'] as const;
+
+/** Removes image links (`image`, `art`, `logo`) whose file isn't on the server, so the page shows no art instead of a broken image. */
+export function dropMissingImages<T extends { image?: string; art?: string; logo?: string }>(x: T, onServer: (rel: string) => boolean): T {
+  let out = x;
+  for (const k of IMAGE_KEYS) {
+    const v = x[k];
+    if (typeof v === 'string' && REL_MEDIA.test(v) && !onServer(v)) {
+      if (out === x) out = { ...x };
+      delete out[k];
+    }
+  }
+  return out;
+}
+
 export interface MediaRoots {
   clips?: string; // folder holding atc/, noaa/, radio/
   art: string;
@@ -300,13 +315,17 @@ export class Publisher {
     await this.deploySite(c);
 
     const now = Date.now();
-    const snap = rewriteSnapshot(this.opts.snapshot());
-    const feed = this.opts.feed().map(rewriteFeedItem);
+    let snap = rewriteSnapshot(this.opts.snapshot());
+    let feed = this.opts.feed().map(rewriteFeedItem);
     const overlays = rewriteOverlays(this.opts.overlays());
 
     // Media first, so the JSON never points at a file that isn't there yet.
     const media = referencedMedia(snap, feed, overlays);
-    for (const rel of media) await this.uploadMedia(c, rel);
+    const onServer = new Set<string>();
+    for (const rel of media) if (await this.uploadMedia(c, rel)) onServer.add(rel);
+    const has = (rel: string) => onServer.has(rel);
+    snap = { ...snap, radio: snap.radio.map((r) => dropMissingImages(r, has)) };
+    feed = feed.map((f) => dropMissingImages(f, has));
 
     await this.putJson(c, 'data/snapshot.json', { ...snap, publishedAt: now });
     await this.putJson(c, 'data/feed.json', feed, true);
@@ -326,17 +345,20 @@ export class Publisher {
     }
   }
 
-  private async uploadMedia(c: Sftp, rel: string) {
+  /** Uploads a referenced media file if it isn't on the server yet. Returns whether it is there now. */
+  private async uploadMedia(c: Sftp, rel: string): Promise<boolean> {
     const m = resolveMedia(rel, this.opts.roots);
-    if (!m || this.uploaded.has(m.remote)) return;
+    if (!m) return false;
+    if (this.uploaded.has(m.remote)) return true;
     try {
-      if (!statSync(m.local).isFile()) return;
+      if (!statSync(m.local).isFile()) return false;
     } catch {
-      return; // purged locally already
+      return false; // purged locally already
     }
     await this.mkdirs(c, posix.dirname(m.remote));
     await c.put(m.local, this.remote(m.remote));
     this.uploaded.add(m.remote);
+    return true;
   }
 
   private async retention(c: Sftp, now: number, inUse: ReadonlySet<string>) {
