@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { translateAcars } from '../src/acars.ts';
+import { flightName, translateAcars } from '../src/acars.ts';
 
 const near = (a: number | undefined, b: number, eps = 0.01) => assert.ok(a !== undefined && Math.abs(a - b) < eps, `${a} not within ${eps} of ${b}`);
 
@@ -166,4 +166,8 @@ test('free text with nothing notable is still a crew message, untagged', () => {
 test('maintenance-computer pages are not crew messages', () => {
   assert.equal(translateAcars('H1', '1-30 CREW FORCE MEAS SYS       \n R AIL FDR CFS      MT238  \n  FAILED/WIRING      \n  R AIL FDR FORCE SENSOR            \nEquation ID: B1-070186   '), undefined);
   assert.equal(translateAcars('H1', 'ROB SLAT DIS PROX SFEC2      NEAR \nLIB SLAT DIS PROX SFEC1       FAR '), undefined);
+});
+
+test('NW flight numbers are Delta (Northwest code still in use)', () => {
+  assert.equal(flightName('NW1798'), 'Delta 1798');
 });

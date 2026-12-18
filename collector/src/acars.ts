@@ -8,6 +8,7 @@ const AIRLINES: Record<string, string> = {
   G7: 'GoJet (United Express)', HA: 'Hawaiian', MQ: 'Envoy (American Eagle)', NK: 'Spirit', OH: 'PSA (American Eagle)',
   OO: 'SkyWest', QX: 'Horizon', RV: 'Air Canada Rouge', SY: 'Sun Country', UA: 'United', WN: 'Southwest',
   YV: 'Mesa', YX: 'Republic', '9E': 'Endeavor (Delta Connection)', ZW: 'Air Wisconsin', C5: 'CommuteAir',
+  NW: 'Delta', // Northwest's old code. Heard here on Delta flights: NW1798 (N367NW, DCA → ATL, writing about a DAL2627 connection)
   BA: 'British Airways', LH: 'Lufthansa', AF: 'Air France', KL: 'KLM', VS: 'Virgin Atlantic', EI: 'Aer Lingus',
   QR: 'Qatar Airways', EK: 'Emirates', TK: 'Turkish Airlines', ET: 'Ethiopian', FX: 'FedEx', '5X': 'UPS',
 };
