@@ -8,8 +8,8 @@ const LO = Math.log(80e6);
 const HI = Math.log(1150e6);
 const binOf = (hz: number) => Math.floor(((Math.log(hz) - LO) / (HI - LO)) * SPECTRUM_BINS);
 
-/** Deletes files in `dir` older than `maxAgeMs` (by modification time). Returns how many. */
-export async function purgeOldFiles(dir: string, maxAgeMs: number, exts: string[]): Promise<number> {
+/** Deletes files in `dir` older than `maxAgeMs` (by modification time), except names in `keep`. Returns how many. */
+export async function purgeOldFiles(dir: string, maxAgeMs: number, exts: string[], keep?: ReadonlySet<string>): Promise<number> {
   let files: string[];
   try {
     files = await readdir(dir);
@@ -19,7 +19,7 @@ export async function purgeOldFiles(dir: string, maxAgeMs: number, exts: string[
   const cutoff = Date.now() - maxAgeMs;
   let removed = 0;
   for (const f of files) {
-    if (!exts.some((e) => f.toLowerCase().endsWith(e))) continue;
+    if (!exts.some((e) => f.toLowerCase().endsWith(e)) || keep?.has(f)) continue;
     const path = join(dir, f);
     try {
       if ((await stat(path)).mtimeMs < cutoff) {

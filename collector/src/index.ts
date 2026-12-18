@@ -1084,7 +1084,8 @@ async function housekeeping() {
   const files = CLIPS_ROOT
     ? (await purgeOldFiles(join(CLIPS_ROOT, 'atc'), CLIP_RETENTION_MS, ['.mp3', '.wav'])) + (await purgeOldFiles(join(CLIPS_ROOT, 'noaa'), CLIP_RETENTION_MS, ['.mp3', '.wav'])) + (await purgeOldFiles(join(CLIPS_ROOT, 'radio'), CLIP_RETENTION_MS, ['.mp3', '.wav'])) + (await purgeOldFiles(join(CLIPS_ROOT, 'trains'), CLIP_RETENTION_MS, ['.wav'])) + (await purgeOldFiles(join(CLIPS_ROOT, 'rail'), CLIP_RETENTION_MS, ['.mp3', '.wav'])) + (await purgeOldFiles(join(CLIPS_ROOT, 'probe'), CLIP_RETENTION_MS, ['.wav']))
     : 0;
-  const art = await purgeOldFiles(ART_DIR, CLIP_RETENTION_MS, ['.jpg', '.jpeg', '.png']);
+  // Stations send their logo only now and then, so a logo still in use is kept however old it is.
+  const art = await purgeOldFiles(ART_DIR, CLIP_RETENTION_MS, ['.jpg', '.jpeg', '.png'], stationLogoFiles());
   const maps = await purgeOldFiles(join(HD_DIR, 'maps'), 86_400_000, ['.png', '.jpg', '.jpeg', '.txt', '.gif']);
   const cutoff = now - DB_RETENTION_DAYS * 86_400_000;
   const rows = store.purge(cutoff, localDay(cutoff));
@@ -1130,7 +1131,7 @@ async function ingestFiles() {
     const key = `${c.freq}_${c.program}`;
     const prev = radio.get(key);
     const art = c.image ? `/api/art/${encodeURIComponent(c.image)}` : undefined;
-    const logo = c.logo ? `/api/art/${encodeURIComponent(c.logo)}` : undefined;
+    const logo = c.logo ? `/api/art/${encodeURIComponent(c.logo)}` : prev?.logo && artFileExists(prev.logo) ? prev.logo : undefined;
     const clip = c.clip ? `/api/clips/radio/${encodeURIComponent(c.clip)}` : undefined;
     const titleChanged = c.title !== undefined && c.title !== prev?.title;
     const st: RadioStation = {
@@ -1143,7 +1144,7 @@ async function ingestFiles() {
       artist: c.title !== undefined ? c.artist : prev?.artist,
       album: c.title !== undefined ? c.album : prev?.album,
       art: art ?? (titleChanged ? undefined : prev?.art),
-      logo: logo ?? prev?.logo,
+      logo,
       clip: clip ?? prev?.clip,
       updatedAt: c.ts,
       songAt: titleChanged ? c.ts : prev?.songAt,
@@ -1154,6 +1155,21 @@ async function ingestFiles() {
       const playing = c.title ? `${c.title}${c.artist ? ` — ${c.artist}` : ''}` : c.slogan ?? 'No song information';
       publishFeed({ ts: c.ts, family: 'bcast', kind: 'Radio', title: `${st.name ?? `${c.freq} FM`} HD${c.program + 1}`, meta: c.freq, body: playing, image: art ?? st.logo, clip, tag: radioTag(c), peaks: await peaksOf(clip) });
     }
+  }
+}
+/** File names (in ART_DIR) of the logos stations currently point at. */
+function stationLogoFiles(): Set<string> {
+  const out = new Set<string>();
+  for (const st of radio.values()) if (st.logo?.startsWith('/api/art/')) out.add(decodeURIComponent(st.logo.slice('/api/art/'.length)));
+  return out;
+}
+/** Whether an `/api/art/…` URL's file is still on disk (logos saved before this rule could have been purged). */
+function artFileExists(url: string): boolean {
+  if (!url.startsWith('/api/art/')) return false;
+  try {
+    return existsSync(join(ART_DIR, decodeURIComponent(url.slice('/api/art/'.length))));
+  } catch {
+    return false;
   }
 }
 /** Caveat for a radio feed item: the text is an ad / promo, or changed while the clip was recorded. */

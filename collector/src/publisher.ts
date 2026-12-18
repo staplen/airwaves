@@ -91,9 +91,9 @@ export interface RemoteFile {
   mtime: number; // epoch ms
 }
 
-/** Remote files older than `maxAgeMs` at `now`. */
-export function selectExpired(files: RemoteFile[], now: number, maxAgeMs = DAY_MS): string[] {
-  return files.filter((f) => now - f.mtime > maxAgeMs).map((f) => f.path);
+/** Remote files older than `maxAgeMs` at `now`, except those the published data still points at (`inUse`, decoded paths). */
+export function selectExpired(files: RemoteFile[], now: number, maxAgeMs = DAY_MS, inUse?: ReadonlySet<string>): string[] {
+  return files.filter((f) => now - f.mtime > maxAgeMs && !inUse?.has(f.path)).map((f) => f.path);
 }
 
 export const HTACCESS = `<IfModule mod_headers.c>
@@ -305,7 +305,8 @@ export class Publisher {
     const overlays = rewriteOverlays(this.opts.overlays());
 
     // Media first, so the JSON never points at a file that isn't there yet.
-    for (const rel of referencedMedia(snap, feed, overlays)) await this.uploadMedia(c, rel);
+    const media = referencedMedia(snap, feed, overlays);
+    for (const rel of media) await this.uploadMedia(c, rel);
 
     await this.putJson(c, 'data/snapshot.json', { ...snap, publishedAt: now });
     await this.putJson(c, 'data/feed.json', feed, true);
@@ -320,7 +321,8 @@ export class Publisher {
     }
     if (now - this.lastRetention >= RETENTION_EVERY_MS) {
       this.lastRetention = now;
-      await this.retention(c, now);
+      const inUse = new Set(media.map((rel) => resolveMedia(rel, this.opts.roots)?.remote).filter((p): p is string => !!p));
+      await this.retention(c, now, inUse);
     }
   }
 
@@ -337,7 +339,7 @@ export class Publisher {
     this.uploaded.add(m.remote);
   }
 
-  private async retention(c: Sftp, now: number) {
+  private async retention(c: Sftp, now: number, inUse: ReadonlySet<string>) {
     const files: RemoteFile[] = [];
     for (const d of MEDIA_DIRS) {
       try {
@@ -346,7 +348,7 @@ export class Publisher {
         /* folder doesn't exist yet */
       }
     }
-    const old = selectExpired(files, now);
+    const old = selectExpired(files, now, DAY_MS, inUse);
     for (const p of old) {
       await c.delete(this.remote(p), true);
       this.uploaded.delete(p);

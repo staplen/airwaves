@@ -69,6 +69,15 @@ test('selectExpired keeps files up to 24 h old', () => {
   assert.deepEqual(selectExpired([], now), []);
 });
 
+test('selectExpired never removes a file the published data still points at', () => {
+  const now = 1_000_000_000_000;
+  const files = [
+    { path: 'art/101.1_0_logo_1.png', mtime: now - 72 * 3600_000 },
+    { path: 'art/old song.jpg', mtime: now - 72 * 3600_000 },
+  ];
+  assert.deepEqual(selectExpired(files, now, undefined, new Set(['art/101.1_0_logo_1.png'])), ['art/old song.jpg']);
+});
+
 test('deploy order puts assets first and index.html last', () => {
   assert.deepEqual(deployOrder(['index.html', 'favicon.svg', 'assets/b.js', 'assets/a.css']), ['assets/a.css', 'assets/b.js', 'favicon.svg', 'index.html']);
 });
