@@ -56,3 +56,12 @@ API_TARGET=http://homeassistant.local:8090 npm run dev -w web
 ```
 
 Deployment notes are in [deploy/README.md](deploy/README.md).
+
+## Future enhancements
+
+- **Share live ATC audio with outside apps and feeds** (e.g. [Squawk](https://getsquawk.app/atc), LiveATC):
+  RTLSDR-Airband can send a channel to more than one output, so a streaming output (such as Icecast)
+  could sit next to the existing `file` output in `deploy/atc/`, with recordings unchanged. Listeners would
+  connect to the other service's server, never to the Pi. Needs a second dongle dedicated to ATC, since the
+  rotation only gives ATC a few minutes per loop. Keep it opt-in and per channel, with stream credentials
+  outside the repo.
